@@ -1,369 +1,159 @@
-**VitalScan**
+# VitalScan AI
 
-**An AI-powered health risk analysis platform that combines numerical health indicators with symptom-text analysis using a multimodal ANN and BioBERT Transformer model.**
+**An educational health-pattern analysis web app that combines numeric health measurements with symptom text, using a Keras ANN and a BioBERT transformer.**
 
-Vitalscan is a FastAPI-based web application designed to let users enter selected health measurements and symptom descriptions, then view educational health-pattern scores, possible symptoms, suggested next steps, and a health report. The current training workflow uses a synthetic demonstration dataset.
+Built with **FastAPI** (backend), **TensorFlow/Keras + BioBERT** (ML), and a plain **HTML + CSS** frontend served through Jinja2 templates.
 
-> **Important:** VitalScan is an experimental educational project. Its outputs are not medical diagnoses, validated clinical predictions, or a substitute for professional medical advice. Do not use it for emergencies or treatment decisions.
+> ⚠️ **Disclaimer:** VitalScan is an experimental learning/portfolio project. Its outputs are **not** medical diagnoses and are **not** clinically validated. Do not use it for emergencies or treatment decisions. Always consult a licensed physician.
+
+---
+
+## Table of Contents
+
+1. [Features](#features)
+2. [Tech Stack](#tech-stack)
+3. [Project Structure](#project-structure)
+4. [How It Works](#how-it-works)
+5. [Installation](#installation)
+6. [Train the Model](#train-the-model)
+7. [Run the App](#run-the-app)
+8. [Routes](#routes)
+9. [Frontend (HTML + CSS)](#frontend-html--css)
+10. [PDF Reports](#pdf-reports)
+11. [Secondary API (`main.py`)](#secondary-api-mainpy)
+12. [Known Issues & Limitations](#known-issues--limitations)
+13. [Roadmap](#roadmap)
+14. [License](#license)
 
 ---
 
 ## Features
 
-- **Health Profile Assessment** — accepts numeric health inputs and a free-text symptom description.
-- **Multimodal Machine Learning** — combines scaled numeric features with tokenized symptom text.
-- **ANN + BioBERT Transformer** — uses a Keras neural-network branch for numeric data and a BioBERT transformer branch for text features.
-- **Eight Health Patterns** — produces educational scores for diabetes-like, blood-pressure, cardiovascular-risk, elevated-BMI, lipid-imbalance, insulin-resistance-like, sleep-insufficiency, and resting-heart-rate patterns.
-- **Risk Explanations** — includes simple age, BMI, and glucose impact values in the report data.
-- **Health Snapshot Data** — prepares chart values for BMI, glucose, blood pressure, cholesterol, insulin, heart rate, and sleep.
-- **Symptoms and Next-Step Guidance** — provides informational guidance associated with each health pattern.
-- **PDF Report Generation** — includes a ReportLab-based PDF report generator.
-- **Responsive Web Interface** — uses FastAPI, Jinja2 templates, HTML, and static assets.
-- **Animated UI Experience** — the supplied project README describes loading transitions, animated progress, floating elements, hover effects, and responsive layouts.
-
----
-
-## System Architecture
-
-### High-Level Architecture
-
-```text
-┌───────────────────────────────────────────────────────────────┐
-│                     CLIENT / WEB BROWSER                      │
-│                                                               │
-│             HTML Templates + CSS + Static Assets              │
-│        index.html | profile.html | report.html                │
-│                         next_steps.html                       │
-└───────────────────────────────┬───────────────────────────────┘
-                                │ HTTP GET / POST
-                                ▼
-┌───────────────────────────────────────────────────────────────┐
-│                     FASTAPI APPLICATION                       │
-│                           app.py                              │
-│                                                               │
-│  Routes:                                                      │
-│    GET  /                    Landing page                     │
-│    GET  /profile             Assessment form                   │
-│    POST /predict             Process profile and predict       │
-│    GET  /report/{report_id}  Display assessment report         │
-│    GET  /next-steps/{id}     Display next-step guidance         │
-│                                                               │
-│  Loads model, tokenizer, scaler and prepares report data       │
-└───────────────────────────────┬───────────────────────────────┘
-                                │
-                                ▼
-┌───────────────────────────────────────────────────────────────┐
-│                    MACHINE LEARNING LAYER                     │
-│                                                               │
-│  Numeric inputs ──▶ StandardScaler ──▶ ANN branch              │
-│                                                               │
-│  Symptom text ────▶ BioBERT Tokenizer ──▶ BioBERT branch       │
-│                                                               │
-│                   Feature Concatenation                       │
-│                           │                                   │
-│                           ▼                                   │
-│                  Dense + Dropout Layers                        │
-│                           │                                   │
-│                           ▼                                   │
-│                   Sigmoid Prediction                          │
-│                                                               │
-│  Saved artifacts:                                             │
-│    keras_multimodal.keras                                     │
-│    numeric_scaler.joblib                                      │
-└───────────────────────────────────────────────────────────────┘
-```
-
-### Request Lifecycle
-
-```text
-User                 FastAPI Application              ML Model
- │                           │                            │
- │  Open landing page        │                            │
- │──────────────────────────▶│                            │
- │  View index.html          │                            │
- │◀──────────────────────────│                            │
- │                           │                            │
- │  Open /profile            │                            │
- │──────────────────────────▶│                            │
- │  View assessment form     │                            │
- │◀──────────────────────────│                            │
- │                           │                            │
- │  Submit health profile    │                            │
- │──────────────────────────▶│                            │
- │                           │  Scale numeric inputs      │
- │                           │  Tokenize symptom text     │
- │                           │───────────────────────────▶│
- │                           │                            │
- │                           │  Prediction scores         │
- │                           │◀───────────────────────────│
- │                           │  Prepare risk patterns     │
- │                           │  and chart data            │
- │                           │                            │
- │  Redirect to report       │                            │
- │◀──────────────────────────│                            │
- │                           │                            │
- │  Open next steps          │                            │
- │──────────────────────────▶│                            │
- │  View guidance            │                            │
- │◀──────────────────────────│                            │
-```
-
-### Data Flow
-
-```text
-User Health Profile
-       │
-       ├── Numeric Features
-       │      ├── Age
-       │      ├── BMI
-       │      └── Glucose
-       │
-       └── Symptom Description
-                    │
-                    ▼
-             Preprocessing
-              │         │
-              ▼         ▼
-        StandardScaler  BioBERT Tokenizer
-              │         │
-              ▼         ▼
-          Numeric ANN  Transformer
-              │         │
-              └────┬────┘
-                   ▼
-            Feature Concatenation
-                   │
-                   ▼
-             Keras Prediction
-                   │
-                   ▼
-          Eight Health Patterns
-                   │
-          ┌────────┼───────────┐
-          ▼        ▼           ▼
-       Scores   Symptoms   Next Steps
-          │        │           │
-          └────────┼───────────┘
-                   ▼
-             Report Templates
-```
-
----
-
-## Project Structure
-
-The following structure reflects the files and paths referenced by the supplied Python code. The template and static directories must be present in the project for the web application to render correctly.
-
-```text
-VitalScan/
-│
-├── app.py
-├── main.py
-├── report_generator.py
-├── train_multimodel.py
-├── requirements.txt
-├── schema.sql
-├── .env.example
-├── .gitignore
-├── README.md
-│
-├── artifacts/
-│   ├── keras_multimodal.keras
-│   └── numeric_scaler.joblib
-│
-├── templates/
-│   ├── index.html
-│   ├── profile.html
-│   ├── report.html
-│   └── next_steps.html
-│
-└── static/
-    ├── css/
-    ├── js/
-    └── images/
-```
-
-`artifacts/` is generated by model training and is ignored by Git in the supplied `.gitignore`. The exact contents of the `static/` subfolders depend on the frontend files in your project.
-
----
-
-## Machine Learning Pipeline
-
-### Model Overview
-
-HealthInsight AI uses a multimodal model: it processes structured numeric information and unstructured symptom text through separate branches, then combines their learned representations.
-
-**1. Numeric branch — ANN**
-
-The current training script uses these numeric features:
-
-- Age
-- BMI
-- Glucose
-
-The numeric values are standardized using `StandardScaler`. The ANN branch contains Dense layers, Batch Normalization, and Dropout.
-
-**2. Text branch — BioBERT Transformer**
-
-- Pre-trained model: `dmis-lab/biobert-base-cased-v1.2`
-- Symptom descriptions are tokenized.
-- Maximum token sequence length: 64.
-- The BioBERT model generates a text representation.
-- The transformer is frozen in the supplied training script.
-
-**3. Fusion and prediction**
-
-The numeric and text representations are concatenated and passed through Dense and Dropout layers. A sigmoid output produces the model's binary prediction score.
-
-### Training Dataset
-
-The supplied `train_multimodel.py` script creates a synthetic dataset containing 200 samples.
-
-| Feature | Description |
-|---------|-------------|
-| `age` | Generated age values |
-| `bmi` | Generated BMI values |
-| `glucose` | Generated glucose values |
-| `symptoms_text` | Alternating example symptom descriptions |
-| `target` | Random binary target label |
-
-The script uses an 80/20 train-test split, trains for 2 epochs with a batch size of 32, and saves the model and scaler in `artifacts/`.
-
-> The current synthetic target labels are randomly generated. Therefore, model scores and accuracy must not be interpreted as evidence of clinical performance. A larger, representative, properly labelled and ethically sourced dataset, rigorous validation, and clinical review would be required for real-world use.
-
-### Pipeline Flow
-
-```text
-Synthetic Data Generation
-          │
-          ▼
-      Preprocessing
-       │        │
-       ▼        ▼
- Numeric Data  Symptom Text
-       │        │
-       ▼        ▼
- StandardScaler BioBERT Tokenizer
-       │        │
-       ▼        ▼
-    ANN Branch  BioBERT Branch
-       │        │
-       └────┬───┘
-            ▼
-     Feature Concatenation
-            │
-            ▼
-       Dense Layers
-            │
-            ▼
-     Sigmoid Output Layer
-            │
-            ▼
-       Model Evaluation
-            │
-            ▼
-     Save Model + Scaler
-```
-
-### Train the Model
-
-Run the training script from the project root:
-
-```bash
-python train_multimodel.py
-```
-
-The script creates the `artifacts/` directory if it does not exist and saves:
-
-```text
-artifacts/
-├── keras_multimodal.keras
-└── numeric_scaler.joblib
-```
-
-The BioBERT tokenizer/model files are downloaded from the Hugging Face model repository when first required. An internet connection may be needed for this initial download.
+- **Health profile form**: name, age, BMI, glucose, blood pressure, cholesterol, insulin, heart rate, sleep hours, and a free-text symptom description.
+- **Multimodal model**: numeric inputs (age, BMI, glucose) go through an ANN branch; symptom text goes through a frozen **BioBERT** branch; both are fused into one prediction.
+- **Eight health patterns** ranked by score: Elevated BMI, Type 2 diabetes-related, Insulin-resistance-related, Cardiovascular, Blood pressure, Resting heart rate, Cholesterol/lipid, Sleep duration.
+- **Guidance for every pattern**: possible symptoms, suggested next steps, and when to seek urgent care.
+- **Health snapshot chart**: horizontal bars for BMI, glucose, BP, cholesterol, insulin, heart rate, and sleep.
+- **Factor impact values**: simple age / BMI / glucose impact numbers per pattern.
+- **PDF download**: one-page "VitalScan Clinical Snapshot" generated with ReportLab.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technologies |
-|-------|--------------|
-| Backend | Python, FastAPI, Uvicorn |
-| Machine Learning | TensorFlow / Keras, scikit-learn |
-| Deep Learning | Artificial Neural Network (ANN) |
-| Transformer | Hugging Face Transformers, BioBERT |
-| Data Processing | NumPy, pandas |
-| Model Serialization | joblib |
-| Frontend | HTML5, CSS3, Jinja2 |
-| PDF Reports | ReportLab |
-| Database Setup | MySQL schema supplied (`schema.sql`) |
+| Layer | Technology |
+|-------|-----------|
+| Backend | Python 3.11, FastAPI, Uvicorn |
+| ML | TensorFlow 2.14.1 / Keras, scikit-learn, NumPy, pandas |
+| NLP | Hugging Face Transformers 4.38.2, `dmis-lab/biobert-base-cased-v1.2` |
+| Serialization | joblib (scaler), Keras model file |
+| Frontend | **HTML5 + CSS3**, Jinja2 templates |
+| PDF | ReportLab |
+| Database (schema only) | MySQL (`schema.sql`) |
+
+---
+
+## Project Structure
+
+```text
+VitalScan/
+├── app.py                    # Main FastAPI web app (the one you run)
+├── main.py                   # Separate, optional PDF-report API
+├── report_generator.py       # ReportLab PDF builder used by main.py
+├── train_multimodel.py       # Trains the BioBERT + ANN model
+├── requirements.txt
+├── schema.sql                # MySQL schema (not yet used by app.py)
+├── .python-version           # 3.11.9
+├── .env.example              # MySQL settings template
+├── .gitignore
+├── .gitattributes
+├── README.md
+│
+├── artifacts/                # Created by training
+│   ├── keras_multimodal.keras
+│   └── numeric_scaler.joblib
+│
+├── models/                   # Used only by main.py
+│   ├── __init__.py
+│   ├── advanced_predictor.py # build_health_ann(), build_health_transformer()
+│   └── pipeline.py           # generate_health_scores()
+│
+├── weights/                  # Optional: ann_model.keras for main.py
+│
+├── templates/                # Jinja2 + HTML
+│   ├── index.html
+│   ├── profile.html
+│   ├── report.html
+│   └── next_steps.html
+│
+└── static/                   # CSS / images / (optional JS)
+    ├── css/
+    └── images/
+```
+
+> **Note:** Some files were uploaded with a leading underscore (`_env`, `_gitignore`, `_gitattributes`, `_python-version`). Rename them to `.env.example`, `.gitignore`, `.gitattributes`, and `.python-version` in your repository. Also place `__init__.py`, `advanced_predictor.py`, and `pipeline.py` inside a `models/` folder, because `main.py` imports `models.pipeline`.
+
+---
+
+## How It Works
+
+```text
+User fills /profile form
+        │
+        ▼
+POST /predict
+   ├── numeric: age, bmi, glucose ──▶ StandardScaler ──▶ ANN branch ─┐
+   │                                                                 ├─▶ Concatenate ─▶ Dense ─▶ Sigmoid ─▶ base score
+   └── symptoms_text ──▶ BioBERT tokenizer (max_len 64) ──▶ BioBERT ─┘
+        │
+        ▼
+Base score is scaled by a per-pattern factor to produce 8 pattern scores
+        │
+        ▼
+Report stored in memory (REPORT_CACHE) ─▶ redirect to /report/{id}
+        │
+        ├── /next-steps/{id}     (guidance page)
+        └── /download-pdf/{id}   (PDF snapshot)
+```
+
+**Pattern scoring (in `app.py`):** the model outputs a single value. Each pattern score is `base_score × factor` (e.g. 1.3 for BMI, 0.7 for sleep), clamped between 5% and 99%.
+
+**Explainability values:** these are simple formulas, not SHAP:
+
+```text
+age_impact     = (age − 40) × 0.2
+bmi_impact     = (bmi − 25) × 0.5
+glucose_impact = (glucose − 100) × 0.1
+```
 
 ---
 
 ## Installation
 
-### Prerequisites
-
-- Python 3.10+ recommended
-- pip
-- Git
-- Internet connection for downloading Python packages and the BioBERT model
-- MySQL Server only if you plan to use the supplied database schema or add database integration
-
-### 1. Clone the Repository
+**Prerequisites:** Python 3.11 (see `.python-version`), pip, Git, and an internet connection for the first BioBERT download.
 
 ```bash
-git clone https://github.com/your-username/healthinsight-ai.git
-cd healthinsight-ai
-```
+# 1. Clone
+git clone https://github.com/<your-username>/<your-repo>.git
+cd <your-repo>
 
-Replace `your-username` with your GitHub username and use your actual repository name.
-
-### 2. Create a Virtual Environment
-
-```bash
+# 2. Virtual environment
 python -m venv .venv
-```
 
-**Windows**
-
-```bash
+# Windows
 .venv\Scripts\activate
-```
-
-**macOS / Linux**
-
-```bash
+# macOS / Linux
 source .venv/bin/activate
-```
 
-### 3. Install Dependencies
-
-```bash
+# 3. Install dependencies
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+
+# 4. Environment file (only needed if you add MySQL later)
+cp .env.example .env        # Windows: copy .env.example .env
 ```
 
-TensorFlow and Transformers can require substantial disk space and memory. Use a Python version compatible with the TensorFlow release available for your operating system.
-
-### 4. Configure Environment Variables
-
-Copy the example environment file:
-
-**Windows**
-
-```bash
-copy .env.example .env
-```
-
-**macOS / Linux**
-
-```bash
-cp .env.example .env
-```
-
-Example configuration:
+`.env.example`:
 
 ```env
 MYSQL_USER=root
@@ -373,166 +163,208 @@ MYSQL_PORT=3306
 MYSQL_DATABASE=healthinsight
 ```
 
-Update the values for your local MySQL installation. Never commit `.env` or real database credentials.
+Never commit your real `.env`.
 
-**Database note:** `schema.sql` creates the `healthinsight` database and an `assessment_audit` table. The supplied `app.py` does not currently establish a MySQL connection or write assessment records, so database integration is not active in the shown application flow.
+---
 
-### 5. Train the Model
+## Train the Model
 
 ```bash
 python train_multimodel.py
 ```
 
-Make sure the model and scaler files are created inside `artifacts/` before starting `app.py`.
+This will:
+
+1. Generate **200 synthetic samples** (age, BMI, glucose, symptom text, random 0/1 target).
+2. Fit a `StandardScaler` and save it to `artifacts/numeric_scaler.joblib`.
+3. Build and train the BioBERT + ANN model for 2 epochs.
+4. Save the model to `artifacts/keras_multimodal.keras`.
 
 ---
 
-## Running the Application
-
-Start the main web application using Uvicorn:
+## Run the App
 
 ```bash
 uvicorn app:app --reload
 ```
 
-Open the application in your browser:
+Then open <http://127.0.0.1:8000>. API docs are at <http://127.0.0.1:8000/docs>.
+
+You can also run `python app.py`, which starts Uvicorn on port 8000.
+
+---
+
+## Routes
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/` | Landing page (`index.html`) |
+| GET | `/profile` | Health form (`profile.html`) |
+| POST | `/predict` | Runs the model, stores the report, redirects (303) to the report |
+| GET | `/report/{report_id}` | Results page (`report.html`) |
+| GET | `/next-steps/{report_id}` | Guidance page (`next_steps.html`) |
+| GET | `/download-pdf/{report_id}` | Downloads the PDF snapshot |
+| GET | `/static/...` | CSS, images, and other static files |
+
+If a `report_id` is not found (for example after a server restart), the user is redirected to `/profile`.
+
+---
+
+## Frontend (HTML + CSS)
+
+The frontend is plain HTML and CSS rendered by Jinja2. No JavaScript framework is required.
+
+### Template variables
+
+**`profile.html`** (form page)
+
+| Variable | Meaning |
+|----------|---------|
+| `error` | `None` or an error string to display above the form |
+
+The form must `POST` to `/predict` with these input `name` attributes:
 
 ```text
-http://127.0.0.1:8000
+name, age, bmi, glucose, systolic_bp, diastolic_bp,
+cholesterol, insulin, heart_rate, sleep_hours, symptoms_text
 ```
 
-FastAPI interactive API documentation is available at:
+**`report.html`** and **`next_steps.html`** receive a single `result` object:
 
 ```text
-http://127.0.0.1:8000/docs
+result.report_id
+result.name
+result.age
+result.bmi
+result.metrics            # raw submitted form values
+result.disclaimer
+result.chart[]            # label, value, max, unit, width (0–100, use for bar width %)
+result.risks[]            # sorted highest score first:
+    .disease  .title  .short  .score  .model
+    .symptoms  .next_steps  .urgent
+    .explainability.age  .explainability.bmi  .explainability.glucose
 ```
 
-Stop the development server with `CTRL + C`.
+### Example snippets
 
----
+Form:
 
-## Application Workflow
-
-1. **Landing Page (`/`)** — introduces HealthInsight AI and its features.
-2. **Health Profile (`/profile`)** — lets the user enter profile measurements and symptom text.
-3. **Prediction (`POST /predict`)** — preprocesses numeric and text inputs, runs the multimodal model, and prepares health-pattern scores.
-4. **Report (`/report/{report_id}`)** — displays the generated assessment result while the report remains in the in-memory report cache.
-5. **Next Steps (`/next-steps/{report_id}`)** — displays the informational guidance associated with the assessment.
-
-The report cache is stored in application memory. Reports are not persistent and may be lost when the application restarts.
-
----
-
-## API Endpoints
-
-The main `app.py` web application defines these routes:
-
-| Method | Endpoint | Purpose |
-|--------|----------|---------|
-| GET | `/` | Render the landing page |
-| GET | `/profile` | Render the health assessment form |
-| POST | `/predict` | Process submitted profile data and run prediction |
-| GET | `/report/{report_id}` | Display a generated report |
-| GET | `/next-steps/{report_id}` | Display next-step guidance |
-
-### Additional API File
-
-The repository also contains `main.py`, which defines a separate FastAPI application with:
-
-| Method | Endpoint | Purpose |
-|--------|----------|---------|
-| GET | `/` | API status message |
-| POST | `/generate-report` | Generate and return a PDF report |
-
-The `main.py` endpoint imports `generate_health_scores` from `models.pipeline`. That module is not included in the supplied files. The additional API therefore requires that module and its model pipeline to be present and configured before it can run. It is separate from the `app.py` application.
-
----
-
-## PDF Report Generation
-
-`report_generator.py` uses ReportLab to create a PDF containing:
-
-- Patient name
-- Report date
-- Model prediction patterns
-- Model scores and remaining percentages
-- Context text for supported patterns
-- An experimental-model and medical-diagnosis disclaimer
-
-The report generator is called by the separate `/generate-report` endpoint in `main.py`.
-
----
-
-## Database Schema
-
-The supplied `schema.sql` initializes a MySQL database named `healthinsight` and creates an `assessment_audit` table.
-
-```sql
-CREATE DATABASE IF NOT EXISTS healthinsight;
-USE healthinsight;
-
-CREATE TABLE IF NOT EXISTS assessment_audit (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    model_version VARCHAR(80) NOT NULL,
-    note VARCHAR(255) NOT NULL
-);
+```html
+<form method="post" action="/predict">
+  <input type="text"   name="name"  required>
+  <input type="number" name="age"   required>
+  <input type="number" name="bmi"   step="0.1" required>
+  <input type="number" name="glucose" required>
+  <!-- systolic_bp, diastolic_bp, cholesterol, insulin, heart_rate, sleep_hours -->
+  <textarea name="symptoms_text"></textarea>
+  <button type="submit">Analyze</button>
+</form>
 ```
 
-This is a database schema setup only; the supplied `app.py` does not yet connect to this database.
+Chart bars (pure CSS, driven by `item.width`):
+
+```html
+{% for item in result.chart %}
+  <div class="bar-row">
+    <span>{{ item.label }}: {{ item.value }} {{ item.unit }}</span>
+    <div class="bar"><div class="bar-fill" style="width: {{ item.width }}%"></div></div>
+  </div>
+{% endfor %}
+```
+
+Risk cards:
+
+```html
+{% for r in result.risks %}
+  <article class="risk-card">
+    <h3>{{ r.title }}</h3>
+    <p class="score">{{ r.score }}%</p>
+    <p>{{ r.symptoms }}</p>
+    <p class="urgent">{{ r.urgent }}</p>
+  </article>
+{% endfor %}
+```
+
+Link static files with `<link rel="stylesheet" href="/static/css/style.css">`.
 
 ---
 
-## Important Limitations
+## PDF Reports
 
-- The training data is synthetic and contains randomly generated target labels.
-- The current model is a demonstration of a multimodal ML workflow, not a clinically validated prediction system.
-- The eight pattern scores are derived from one base model score and manually defined multipliers in `app.py`; they are not eight independently trained disease classifiers.
-- Some assessment values are displayed in chart data, but the current model's numeric input branch uses only age, BMI, and glucose.
-- The app stores reports in an in-memory dictionary, not in persistent storage.
-- MySQL configuration and schema files are supplied, but database operations are not implemented in the shown `app.py`.
-- The separate `main.py` API depends on `models.pipeline`, which was not included in the supplied files.
-- The PDF report generator expects a score structure containing `model_score` and `remaining` fields; ensure the separate pipeline returns that structure.
+The **`/download-pdf/{report_id}`** route in `app.py` builds a one-page PDF with the patient's name, age, BMI, date, each pattern's score with BMI/glucose impact values, and a medical disclaimer.
+
+Sample output files: `VitalScan_Report_<first-8-chars-of-id>.pdf`.
+
+`report_generator.py` is a separate generator used only by `main.py`.
 
 ---
 
-## Responsible Use
+## Secondary API (`main.py`)
 
-VitalScan is for learning, demonstration, and portfolio purposes only.
+`main.py` is an independent FastAPI app with CORS enabled. It is **not** needed for the web UI.
 
-- It does not diagnose, prevent, or treat any disease.
-- A model score is not a probability of having a disease unless independently calibrated and validated for that interpretation.
-- Consult a qualified healthcare professional about health concerns and test results.
-- Seek emergency medical help for severe or urgent symptoms rather than relying on this application.
-- Do not upload identifiable or sensitive health information to a public deployment without appropriate security, privacy, consent, and legal safeguards.
+```bash
+uvicorn main:app --reload --port 8001
+```
 
----
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/` | Status message |
+| POST | `/generate-report` | Accepts JSON, returns a PDF |
 
-## Contributing
+Example request body:
 
-Contributions are welcome.
+```json
+{
+  "name": "Jane Doe",
+  "bmi": 27.5,
+  "heart_rate": 78,
+  "cholesterol": 190,
+  "sleep_hours": 6.5
+}
+```
 
-1. Fork the repository.
-2. Create a feature branch:
-
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
-
-3. Make and test your changes.
-4. Commit your changes:
-
-   ```bash
-   git commit -m "Add your feature"
-   ```
-
-5. Push your branch:
-
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-
-6. Open a Pull Request describing your changes.
+It uses a 4-input ANN from `models/advanced_predictor.py`. If `weights/ann_model.keras` does not exist, `pipeline.py` builds an **untrained** model, so scores are meaningless until you train and save real weights.
 
 ---
 
+## Known Issues & Limitations
+
+**Bugs to fix**
+
+1. **Model filename mismatch.** `train_multimodel.py` saves `keras_multimodal.keras`, but `app.py` loads `keras_multimodal.h5`. Make both use the same filename, or the app will print "Could not load models" and show an error on `/predict`.
+2. **PDF impact values show `%`.** The impact numbers are not percentages; remove the `%` sign in the PDF text.
+3. **PDF files pile up.** `/download-pdf` writes each PDF into the working directory and never deletes it. Use a temp folder or an in-memory buffer.
+4. **`main.py` needs a `models/` package.** Make sure `models/__init__.py`, `advanced_predictor.py`, and `pipeline.py` are in place.
+5. **Form values are not validated.** Empty or invalid numbers raise an error; the form shows the error message.
+
+**Design limitations**
+
+- The training data is **synthetic with random labels**, so the model has learned nothing medically meaningful.
+- The eight pattern scores come from **one model output multiplied by hand-set factors**; they are not eight trained classifiers.
+- Only **age, BMI, and glucose** feed the model. Blood pressure, cholesterol, insulin, heart rate, and sleep appear only in the chart.
+- Explainability values are simple formulas, not SHAP or LIME.
+- Reports live in an **in-memory dictionary** and disappear on restart.
+- `schema.sql` exists, but `app.py` does not connect to MySQL yet.
+- Health data is sensitive. Do not deploy publicly without privacy, security, and consent safeguards.
+
+---
+
+## Roadmap
+
+- [ ] Fix the `.h5` / `.keras` filename mismatch
+- [ ] Train on a real, properly labelled dataset
+- [ ] Train separate models (or a multi-output model) for each pattern
+- [ ] Use all form inputs as model features
+- [ ] Real explainability (SHAP)
+- [ ] Persist reports in MySQL
+- [ ] Input validation with Pydantic
+- [ ] Docker setup
+
+---
+
+
+
+---
+
+*Built for learning and demonstration purposes only.*
